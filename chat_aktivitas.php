@@ -22,13 +22,19 @@ try {
         exit;
     }
 
-    $access = reclub_chat_get_activity_access($conn, $activityId, $userId);
+    $threadUserId = filter_input(INPUT_GET, "dengan", FILTER_VALIDATE_INT);
+    if ($threadUserId === false || $threadUserId === null || $threadUserId <= 0) {
+        $threadUserId = null;
+    }
+
+    $access = reclub_chat_get_activity_access($conn, $activityId, $userId, false, $threadUserId);
     if ($access === null) {
         http_response_code(403);
         exit("Chat tidak tersedia atau kamu tidak memiliki akses.");
     }
 
-    $messages = reclub_chat_fetch_recent_messages($conn, $activityId);
+    $messages = reclub_chat_fetch_recent_messages($conn, $activityId, $threadUserId);
+    $threads = $access["is_host"] ? reclub_chat_list_threads($conn, $activityId) : [];
 } catch (mysqli_sql_exception $exception) {
     reclub_handle_database_failure($exception, "activity chat");
 }
@@ -45,6 +51,24 @@ $backUrl = $access["is_host"]
 $submissionToken = $access["can_send"]
     ? reclub_chat_create_submission_token($activityId)
     : null;
+$tabs = [];
+if ($access["is_host"]) {
+    $tabs[] = ["Grup", reclub_chat_url($activityId), !$access["is_private"]];
+    foreach ($threads as $t) {
+        $tabs[] = [(string) $t["nama_pengguna"], reclub_chat_url($activityId, (int) $t["id_percakapan"]),
+            $access["is_private"] && (int) $access["thread_user_id"] === (int) $t["id_percakapan"]];
+    }
+} else {
+    if ($access["is_accepted"]) {
+        $tabs[] = ["Grup", reclub_chat_url($activityId), !$access["is_private"]];
+    }
+    $tabs[] = ["Chat Host", reclub_chat_url($activityId, $userId), $access["is_private"]];
+}
+$chatTitleLabel = !$access["is_private"]
+    ? "Chat grup"
+    : ($access["is_host"]
+        ? "Chat pribadi dengan " . $access["nama_thread_user"]
+        : "Chat pribadi dengan Host " . $access["nama_host"]);
 $chatStatusLabel = $access["status"] === "Aktif"
     ? "Aktif"
     : $access["status"];
@@ -103,6 +127,10 @@ $chatStatusLabel = $access["status"] === "Aktif"
         .chat-back {
             flex-shrink: 0;
         }
+
+        .chat-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px 0; }
+        .chat-tab { padding: 7px 14px; border: 1px solid #cbd5e1; border-radius: 999px; color: #0b2f6b; font-size: 14px; text-decoration: none; }
+        .chat-tab.is-active { background: #0b2f6b; border-color: #0b2f6b; color: #fff; }
 
         .chat-notice {
             margin: 16px 24px 0;
@@ -245,7 +273,7 @@ $chatStatusLabel = $access["status"] === "Aktif"
     <section class="chat-panel" aria-labelledby="chat-title">
         <header class="chat-heading">
             <div>
-                <span class="chat-eyebrow">Chat aktivitas · <?= htmlspecialchars($chatStatusLabel, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?></span>
+                <span class="chat-eyebrow"><?= htmlspecialchars($chatTitleLabel, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?> · <?= htmlspecialchars($chatStatusLabel, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?></span>
                 <h1 id="chat-title"><?= htmlspecialchars($access["judul"], ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?></h1>
                 <p class="chat-meta">
                     Kamu: <?= htmlspecialchars($access["nama_pengguna"], ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?>
@@ -256,6 +284,15 @@ $chatStatusLabel = $access["status"] === "Aktif"
                 Kembali
             </a>
         </header>
+
+        <nav class="chat-tabs" aria-label="Percakapan">
+            <?php foreach ($tabs as [$tabLabel, $tabUrl, $tabActive]): ?>
+                <a class="chat-tab<?= $tabActive ? " is-active" : "" ?>" href="<?= htmlspecialchars($tabUrl, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?>"><?= htmlspecialchars($tabLabel, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?></a>
+            <?php endforeach; ?>
+            <?php if ($access["is_host"] && $threads === []): ?>
+                <span class="chat-readonly" style="align-self:center">Belum ada chat pribadi dari pengguna.</span>
+            <?php endif; ?>
+        </nav>
 
         <?php if ($chatNotice !== ""): ?>
             <p class="chat-notice" role="status"><?= htmlspecialchars($chatNotice, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?></p>
@@ -291,9 +328,12 @@ $chatStatusLabel = $access["status"] === "Aktif"
             <form class="chat-compose" method="POST" action="kirim_pesan.php">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(reclub_csrf_token(), ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?>">
                 <input type="hidden" name="id_aktivitas" value="<?= (int) $access["id_aktivitas"] ?>">
+                <?php if ($access["is_private"]): ?>
+                    <input type="hidden" name="id_percakapan" value="<?= (int) $access["thread_user_id"] ?>">
+                <?php endif; ?>
                 <input type="hidden" name="submission_token" value="<?= htmlspecialchars($submissionToken, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?>">
                 <label for="isi-pesan">Tulis pesan</label>
-                <textarea id="isi-pesan" name="isi_pesan" required aria-describedby="chat-compose-hint"></textarea>
+                <textarea id="isi-pesan" name="isi_pesan" required maxlength="1000" aria-describedby="chat-compose-hint"></textarea>
                 <div class="chat-compose-actions">
                     <p class="chat-compose-hint" id="chat-compose-hint">Maksimal 1.000 karakter. Pesan ditampilkan sebagai teks biasa.</p>
                     <button class="button" type="submit">Kirim Pesan</button>
@@ -306,5 +346,27 @@ $chatStatusLabel = $access["status"] === "Aktif"
         <?php endif; ?>
     </section>
 </main>
+<script>
+(function () {
+    var box = function () { return document.querySelector(".chat-history"); };
+    var h = box();
+    if (h) { h.scrollTop = h.scrollHeight; }
+    setInterval(function () {
+        if (document.hidden) { return; }
+        fetch(location.href, { credentials: "same-origin" })
+            .then(function (r) { return r.ok ? r.text() : null; })
+            .then(function (t) {
+                if (!t) { return; }
+                var next = new DOMParser().parseFromString(t, "text/html").querySelector(".chat-history");
+                var cur = box();
+                if (!next || !cur || next.innerHTML === cur.innerHTML) { return; }
+                var near = cur.scrollHeight - cur.scrollTop - cur.clientHeight < 80;
+                cur.innerHTML = next.innerHTML;
+                if (near) { cur.scrollTop = cur.scrollHeight; }
+            })
+            .catch(function () {});
+    }, 5000);
+})();
+</script>
 </body>
 </html>

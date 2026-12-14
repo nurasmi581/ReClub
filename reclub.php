@@ -15,6 +15,8 @@ try {
     $categoryId = $categoryId && $categoryId > 0 ? $categoryId : 0;
 
     $sql = "SELECT a.*, u.nama_pengguna AS nama_host,
+        (SELECT COUNT(*) FROM ulasan r WHERE r.id_dinilai = a.id_host) AS host_jumlah_ulasan,
+        (SELECT AVG(r.rating) FROM ulasan r WHERE r.id_dinilai = a.id_host) AS host_rata_rating,
         (SELECT COUNT(*) FROM peserta_aktivitas p
          WHERE p.id_aktivitas = a.id_aktivitas AND p.status = 'Diterima') AS jumlah_peserta
         FROM aktivitas a
@@ -93,7 +95,9 @@ try {
 
     $stmt_latest = mysqli_prepare($conn, "
     SELECT a.*, u.nama_pengguna AS nama_host,
-           (SELECT COUNT(*) FROM peserta_aktivitas p
+           (SELECT COUNT(*) FROM ulasan r WHERE r.id_dinilai = a.id_host) AS host_jumlah_ulasan,
+           (SELECT AVG(r.rating) FROM ulasan r WHERE r.id_dinilai = a.id_host) AS host_rata_rating,
+                      (SELECT COUNT(*) FROM peserta_aktivitas p
             WHERE p.id_aktivitas = a.id_aktivitas AND p.status = 'Diterima') AS jumlah_peserta
     FROM aktivitas a
     JOIN pengguna u ON u.id_pengguna = a.id_host
@@ -282,6 +286,10 @@ function reclub_render_activity_card(array $activity, int $id_pengguna, string $
     $canAccessChat = $is_user_activity
         && in_array($activity["status_saya"], ["Host", "Diterima"], true)
         && in_array($activity["status"], ["Aktif", "Selesai", "Dibatalkan"], true);
+    $canChatHost = !$isHost
+        && in_array($activity["status"], ["Aktif", "Selesai", "Dibatalkan"], true)
+        && ($activity["status"] === "Aktif" || $is_user_activity);
+    $chatLabel = $isHost ? "Chat" : "Chat Grup";
     ?>
     <article class="activity-card">
         <div class="activity-cover"><i class="fa-solid fa-person-running"></i></div>
@@ -314,10 +322,22 @@ function reclub_render_activity_card(array $activity, int $id_pengguna, string $
                     <span><?= (int) $activity["jumlah_ulasan"] ?> ulasan untuk Host</span>
                 </p>
             <?php endif; ?>
+            <?php if (!$is_user_activity && (int) ($activity["host_jumlah_ulasan"] ?? 0) > 0): ?>
+                <p class="activity-review-summary">
+                    <span aria-hidden="true">★</span>
+                    <strong><?= number_format((float) $activity["host_rata_rating"], 1) ?>/5</strong>
+                    <span>Rating Host (<?= (int) $activity["host_jumlah_ulasan"] ?> ulasan)</span>
+                </p>
+            <?php endif; ?>
             <div class="card-actions">
                 <?php if ($canAccessChat): ?>
                     <a class="button secondary" href="chat_aktivitas.php?id=<?= (int) $activity["id_aktivitas"] ?>">
-                        Chat
+                        <?= $chatLabel ?>
+                    </a>
+                <?php endif; ?>
+                <?php if ($canChatHost): ?>
+                    <a class="button secondary" href="chat_aktivitas.php?id=<?= (int) $activity["id_aktivitas"] ?>&amp;dengan=<?= (int) $id_pengguna ?>">
+                        Chat Host
                     </a>
                 <?php endif; ?>
                 <?php if ($directionsUrl !== null): ?>

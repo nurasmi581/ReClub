@@ -37,7 +37,7 @@ if (!$aktivitas) {
 
 // Mengambil daftar peserta aktivitas
 $stmt = mysqli_prepare($conn, "
-    SELECT p.id_peserta, p.status, p.waktu_bergabung,
+    SELECT p.id_peserta, p.id_pengguna, p.status, p.waktu_bergabung,
            u.nama_pengguna
     FROM peserta_aktivitas p
     JOIN pengguna u ON u.id_pengguna = p.id_pengguna
@@ -185,6 +185,10 @@ $pesanSukses = in_array(
                             <span>Waktu permintaan</span>
                             <time><?= htmlspecialchars($waktuPermintaan, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8") ?></time>
                         </div>
+
+                        <p class="participant-request-time">
+                            <a class="button secondary" href="chat_aktivitas.php?id=<?= (int) $id_aktivitas ?>&amp;dengan=<?= (int) $row["id_pengguna"] ?>">Chat</a>
+                        </p>
 
                         <?php if ($row["status"] === "Menunggu" && $aktivitas["status"] === "Aktif"): ?>
                             <form class="participant-actions" method="POST" action="proses_peserta.php">

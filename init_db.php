@@ -21,6 +21,16 @@ do { mysqli_store_result($c); } while (mysqli_more_results($c) && mysqli_next_re
 if (mysqli_errno($c)) fwrite(STDERR, "init_db: " . mysqli_error($c) . "\n");
 else echo "init_db: skema siap\n";
 
+// Migrasi: kolom id_percakapan (chat pribadi pengguna dengan host) untuk database yang sudah ada.
+$col = mysqli_query($c, "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pesan' AND COLUMN_NAME = 'id_percakapan'");
+if ($col && mysqli_num_rows($col) === 0) {
+    if (mysqli_query($c, "ALTER TABLE pesan ADD COLUMN id_percakapan INT UNSIGNED NULL AFTER id_pengirim, ADD KEY idx_percakapan (id_aktivitas, id_percakapan)")) {
+        echo "init_db: kolom id_percakapan ditambahkan\n";
+    } else {
+        fwrite(STDERR, "init_db: migrasi id_percakapan gagal: " . mysqli_error($c) . "\n");
+    }
+}
+
 // Bootstrap admin: jadikan ADMIN_USERNAME seorang Administrator bila belum ada admin sama sekali.
 $admin = getenv("ADMIN_USERNAME");
 if (is_string($admin) && trim($admin) !== "") {
