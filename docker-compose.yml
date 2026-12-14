@@ -1,0 +1,18 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      MYSQL_DATABASE: reclub
+    volumes:
+      - ./reclub_schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+  app:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      PORT: "8080"
+      MYSQLHOST: db
+      MYSQLPORT: "3306"
+      MYSQLUSER: root
+      MYSQLDATABASE: reclub
+    depends_on: [db]
