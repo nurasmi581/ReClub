@@ -27,6 +27,11 @@ try {
         exit("Percakapan tidak tersedia.");
     }
 
+    $threadUserId = filter_input(INPUT_POST, "id_percakapan", FILTER_VALIDATE_INT);
+    if ($threadUserId === false || $threadUserId === null || $threadUserId <= 0) {
+        $threadUserId = null;
+    }
+
     $userId = filter_var($_SESSION["user_id"] ?? null, FILTER_VALIDATE_INT);
     if ($userId === false || $userId === null || $userId <= 0) {
         reclub_clear_session();
@@ -37,7 +42,7 @@ try {
     mysqli_begin_transaction($conn);
     $transactionStarted = true;
 
-    $access = reclub_chat_get_activity_access($conn, $activityId, $userId, true);
+    $access = reclub_chat_get_activity_access($conn, $activityId, $userId, true, $threadUserId);
     if ($access === null) {
         mysqli_rollback($conn);
         $transactionStarted = false;
@@ -50,7 +55,7 @@ try {
         $transactionStarted = false;
         $_SESSION["reclub_chat_notice"] =
             "Aktivitas sudah selesai atau dibatalkan. Riwayat hanya dapat dibaca.";
-        header("Location: chat_aktivitas.php?id=" . $activityId);
+        header("Location: " . reclub_chat_url($activityId, $threadUserId));
         exit;
     }
 
@@ -59,7 +64,7 @@ try {
         mysqli_rollback($conn);
         $transactionStarted = false;
         $_SESSION["reclub_chat_notice"] = "Pesan tidak valid. Periksa kembali isi pesan.";
-        header("Location: chat_aktivitas.php?id=" . $activityId);
+        header("Location: " . reclub_chat_url($activityId, $threadUserId));
         exit;
     }
 
@@ -68,7 +73,7 @@ try {
         mysqli_rollback($conn);
         $transactionStarted = false;
         $_SESSION["reclub_chat_notice"] = "Pesan tidak boleh kosong.";
-        header("Location: chat_aktivitas.php?id=" . $activityId);
+        header("Location: " . reclub_chat_url($activityId, $threadUserId));
         exit;
     }
 
@@ -77,7 +82,7 @@ try {
         mysqli_rollback($conn);
         $transactionStarted = false;
         $_SESSION["reclub_chat_notice"] = "Pesan maksimal 1.000 karakter.";
-        header("Location: chat_aktivitas.php?id=" . $activityId);
+        header("Location: " . reclub_chat_url($activityId, $threadUserId));
         exit;
     }
 
@@ -86,22 +91,40 @@ try {
         $transactionStarted = false;
         $_SESSION["reclub_chat_notice"] =
             "Pengiriman sudah diproses atau formulir kedaluwarsa. Muat ulang halaman Chat.";
-        header("Location: chat_aktivitas.php?id=" . $activityId);
+        header("Location: " . reclub_chat_url($activityId, $threadUserId));
         exit;
     }
 
     $stmt = mysqli_prepare(
         $conn,
-        "INSERT INTO pesan (id_aktivitas, id_pengirim, isi_pesan)
-         VALUES (?, ?, ?)"
+        "INSERT INTO pesan (id_aktivitas, id_pengirim, id_percakapan, isi_pesan)
+         VALUES (?, ?, ?, ?)"
     );
-    mysqli_stmt_bind_param($stmt, "iis", $activityId, $userId, $message);
+    mysqli_stmt_bind_param($stmt, "iiis", $activityId, $userId, $threadUserId, $message);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
+
+    if ($access["is_private"]) {
+        $recipientId = $access["is_host"] ? (int) $threadUserId : (int) $access["id_host"];
+        $senderName = $access["is_host"] ? $access["nama_host"] : (string) $access["nama_thread_user"];
+        $judul = "Pesan baru dari " . $senderName;
+        $isiNotif = "Ada pesan pribadi baru di aktivitas \"" . $access["judul"] . "\".";
+        $dup = mysqli_prepare($conn, "SELECT 1 FROM notifikasi WHERE id_pengguna = ? AND judul = ? AND isi_notifikasi = ? AND status = 'Belum Dibaca' LIMIT 1");
+        mysqli_stmt_bind_param($dup, "iss", $recipientId, $judul, $isiNotif);
+        mysqli_stmt_execute($dup);
+        $exists = mysqli_stmt_get_result($dup)->num_rows > 0;
+        mysqli_stmt_close($dup);
+        if (!$exists) {
+            $n = mysqli_prepare($conn, "INSERT INTO notifikasi (id_pengguna, judul, isi_notifikasi, jenis) VALUES (?, ?, ?, 'Pesan')");
+            mysqli_stmt_bind_param($n, "iss", $recipientId, $judul, $isiNotif);
+            mysqli_stmt_execute($n);
+            mysqli_stmt_close($n);
+        }
+    }
     mysqli_commit($conn);
     $transactionStarted = false;
 
-    header("Location: chat_aktivitas.php?id=" . $activityId);
+    header("Location: " . reclub_chat_url($activityId, $threadUserId));
     exit;
 } catch (mysqli_sql_exception $exception) {
     if (!empty($transactionStarted)) {

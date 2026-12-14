@@ -133,11 +133,13 @@ CREATE TABLE IF NOT EXISTS pesan (
     id_pesan INT UNSIGNED NOT NULL AUTO_INCREMENT,
     id_aktivitas INT UNSIGNED NOT NULL,
     id_pengirim INT UNSIGNED NOT NULL,
+    id_percakapan INT UNSIGNED NULL,
     isi_pesan TEXT NOT NULL,
     waktu_kirim TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id_pesan),
     KEY idx_aktivitas (id_aktivitas),
     KEY idx_pengirim (id_pengirim),
+    KEY idx_percakapan (id_aktivitas, id_percakapan),
     CONSTRAINT fk_pesan_aktivitas
         FOREIGN KEY (id_aktivitas) REFERENCES aktivitas (id_aktivitas)
         ON DELETE CASCADE,
