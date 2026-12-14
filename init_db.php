@@ -34,3 +34,11 @@ if (is_string($admin) && trim($admin) !== "") {
         echo "init_db: admin diset untuk " . mysqli_stmt_affected_rows($st) . " akun\n";
     }
 }
+
+// Impor data wilayah di latar belakang bila data desa belum lengkap (aman diulang: upsert) (butuh waktu lama; aplikasi tetap berjalan).
+$r = mysqli_query($c, "SELECT COUNT(*) FROM lokasi_tempat WHERE tingkat = 'Desa/Kelurahan'");
+$row = $r ? mysqli_fetch_row($r) : null;
+if ($row && (int)$row[0] === 0 && getenv("SKIP_WILAYAH_IMPORT") !== "1") {
+    echo "init_db: impor wilayah dimulai di latar belakang\n";
+    exec("nohup php " . escapeshellarg(__DIR__ . "/impor_wilayah.php") . " > /proc/1/fd/1 2>&1 &");
+}
