@@ -42,3 +42,16 @@ if ($row && (int)$row[0] === 0 && getenv("SKIP_WILAYAH_IMPORT") !== "1") {
     echo "init_db: impor wilayah dimulai di latar belakang\n";
     exec("nohup php " . escapeshellarg(__DIR__ . "/impor_wilayah.php") . " > /proc/1/fd/1 2>&1 &");
 }
+
+// Kategori olahraga awal, hanya bila tabel masih kosong (admin dapat mengubah/menonaktifkan lewat panel).
+$r = mysqli_query($c, "SELECT COUNT(*) FROM kategori_olahraga");
+$row = $r ? mysqli_fetch_row($r) : null;
+if ($row && (int)$row[0] === 0) {
+    foreach (["Futsal", "Sepak Bola", "Badminton", "Basket", "Voli", "Lari", "Bersepeda", "Renang", "Tenis Meja", "Tenis", "Senam", "Yoga"] as $nama) {
+        $st = mysqli_prepare($c, "INSERT INTO kategori_olahraga (nama_olahraga, deskripsi, status) VALUES (?, ?, 'Aktif')");
+        $desc = "Aktivitas " . $nama;
+        mysqli_stmt_bind_param($st, "ss", $nama, $desc);
+        mysqli_stmt_execute($st);
+    }
+    echo "init_db: kategori awal ditambahkan\n";
+}
