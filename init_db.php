@@ -20,3 +20,17 @@ if (!mysqli_multi_query($c, $sql)) { fwrite(STDERR, "init_db: " . mysqli_error($
 do { mysqli_store_result($c); } while (mysqli_more_results($c) && mysqli_next_result($c));
 if (mysqli_errno($c)) fwrite(STDERR, "init_db: " . mysqli_error($c) . "\n");
 else echo "init_db: skema siap\n";
+
+// Bootstrap admin: jadikan ADMIN_USERNAME seorang Administrator bila belum ada admin sama sekali.
+$admin = getenv("ADMIN_USERNAME");
+if (is_string($admin) && trim($admin) !== "") {
+    $r = mysqli_query($c, "SELECT COUNT(*) FROM pengguna WHERE peran = 'Administrator'");
+    $row = $r ? mysqli_fetch_row($r) : null;
+    if ($row && (int)$row[0] === 0) {
+        $st = mysqli_prepare($c, "UPDATE pengguna SET peran = 'Administrator' WHERE nama_pengguna = ?");
+        $name = trim($admin);
+        mysqli_stmt_bind_param($st, "s", $name);
+        mysqli_stmt_execute($st);
+        echo "init_db: admin diset untuk " . mysqli_stmt_affected_rows($st) . " akun\n";
+    }
+}
