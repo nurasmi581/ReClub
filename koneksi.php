@@ -1,11 +1,11 @@
 <?php
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-$host = "127.0.0.1";
-$user = "root";
-$password = "";
-$database = "reclub";
-$port = 3307;
+$host = getenv("MYSQLHOST") ?: "127.0.0.1";
+$user = getenv("MYSQLUSER") ?: "root";
+$password = getenv("MYSQLPASSWORD") ?: "";
+$database = getenv("MYSQLDATABASE") ?: "reclub";
+$port = (int)(getenv("MYSQLPORT") ?: 3307);
 
 try {
     $conn = mysqli_connect(
