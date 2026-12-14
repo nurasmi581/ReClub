@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . "/reclub_session.php";
 reclub_session_start();
