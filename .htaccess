@@ -1,0 +1,14 @@
+Options -Indexes
+
+<FilesMatch "(?i)\.(sql|bak|old|orig|zip|rar|7z|log|ini|env|tmp|swp)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^\.|^composer\.(json|lock)$|^web\.config$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule (^|/)\. - [F]
+</IfModule>
